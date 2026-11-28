@@ -30,6 +30,12 @@ interface PendingTaskSwitch {
   title: string;
 }
 
+interface PendingTimerStop {
+  sheetId: string;
+  taskId: string;
+  title: string;
+}
+
 export function TaskManager() {
   const userId = useAuthStore((state) => state.user?.id) ?? GUEST_USER_ID;
   const { isLoading: isTimerLoading } = useTimerPersistence();
@@ -55,6 +61,7 @@ export function TaskManager() {
   const startTask = useTimerStore((state) => state.startTask);
   const switchTask = useTimerStore((state) => state.switchTask);
   const pauseTimer = useTimerStore((state) => state.pause);
+  const stopTimer = useTimerStore((state) => state.stop);
   const completeActiveTask = useTimerStore(
     (state) => state.completeActiveTask,
   );
@@ -71,6 +78,8 @@ export function TaskManager() {
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [pendingTaskSwitch, setPendingTaskSwitch] =
     useState<PendingTaskSwitch | null>(null);
+  const [pendingTimerStop, setPendingTimerStop] =
+    useState<PendingTimerStop | null>(null);
   const [manualCompletionAnimationTaskId, setManualCompletionAnimationTaskId] =
     useState<string | null>(null);
   const [taskActionError, setTaskActionError] = useState<string | null>(null);
@@ -171,6 +180,19 @@ export function TaskManager() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [pendingTaskSwitch]);
+
+  useEffect(() => {
+    if (!pendingTimerStop) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPendingTimerStop(null);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [pendingTimerStop]);
 
   useEffect(() => {
     if (!manualCompletionAnimationTaskId) return;
@@ -288,6 +310,7 @@ export function TaskManager() {
     }
 
     setTaskActionError(null);
+    setPendingTaskSwitch(null);
   }
 
   function confirmTaskSwitch() {
@@ -315,7 +338,28 @@ export function TaskManager() {
     }
 
     setTaskActionError(null);
-    setPendingTaskSwitch(null);
+  }
+
+  function confirmTimerStop() {
+    if (!pendingTimerStop) return;
+
+    const timer = useTimerStore.getState();
+    const isPaused =
+      timer.status === "paused" ||
+      (timer.status === "overtime" && !timer.startedAt);
+    if (
+      !isPaused ||
+      timer.taskSheetId !== pendingTimerStop.sheetId ||
+      timer.taskId !== pendingTimerStop.taskId
+    ) {
+      setTaskActionError("The paused timer is no longer available to stop.");
+      setPendingTimerStop(null);
+      return;
+    }
+
+    stopTimer();
+    setPendingTimerStop(null);
+    setTaskActionError(null);
   }
 
   return (
@@ -474,6 +518,16 @@ export function TaskManager() {
                 }
                 onPlay={() => startTaskTimer(task)}
                 onPause={pauseTimer}
+                onStop={() => {
+                  if (activeSheet) {
+                    setPendingTimerStop({
+                      sheetId: activeSheet.id,
+                      taskId: task.id,
+                      title: task.title,
+                    });
+                    setTaskActionError(null);
+                  }
+                }}
                 onComplete={() => {
                   if (!activeSheet) return;
                   setManualCompletionAnimationTaskId(task.id);
@@ -493,6 +547,18 @@ export function TaskManager() {
                   !isTimerTask(task) ||
                   (timerStatus !== "running" &&
                     !(timerStatus === "overtime" && Boolean(timerStartedAt))) ||
+                  timerIsBreak
+                }
+                showStop={
+                  isTimerTask(task) &&
+                  (timerStatus === "paused" ||
+                    (timerStatus === "overtime" && !timerStartedAt))
+                }
+                disableStop={
+                  isTimerLoading ||
+                  !isTimerTask(task) ||
+                  (timerStatus !== "paused" &&
+                    !(timerStatus === "overtime" && !timerStartedAt)) ||
                   timerIsBreak
                 }
                 disableCompletion={false}
@@ -613,6 +679,57 @@ export function TaskManager() {
                 </Button>
                 <Button type="button" onClick={confirmTaskSwitch}>
                   Pause &amp; Start
+                </Button>
+              </div>
+            </motion.section>
+          </motion.div>
+        )}
+        {pendingTimerStop && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm"
+            role="presentation"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) {
+                setPendingTimerStop(null);
+              }
+            }}
+          >
+            <motion.section
+              initial={{ opacity: 0, y: 8, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="stop-timer-title"
+              aria-describedby="stop-timer-description"
+              className="w-full max-w-sm rounded-2xl border bg-card p-5 shadow-2xl sm:p-6"
+            >
+              <h2 id="stop-timer-title" className="text-lg font-semibold">
+                Stop and reset this timer?
+              </h2>
+              <p
+                id="stop-timer-description"
+                className="mt-2 text-sm leading-6 text-muted-foreground"
+              >
+                The elapsed focus time for{" "}
+                <span className="font-medium text-foreground">
+                  {pendingTimerStop.title}
+                </span>{" "}
+                will be saved, and the task timer will reset.
+              </p>
+              <div className="mt-6 flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setPendingTimerStop(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="button" onClick={confirmTimerStop}>
+                  Stop &amp; reset
                 </Button>
               </div>
             </motion.section>

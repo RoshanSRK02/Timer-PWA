@@ -8,6 +8,7 @@ import {
   Pause,
   Pencil,
   Play,
+  Square,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,12 +23,15 @@ interface TaskRowProps {
   onArchive: () => void;
   onPlay: () => void;
   onPause: () => void;
+  onStop: () => void;
   onComplete: () => void;
   onCompletionAnimationComplete?: () => void;
   disableEditDelete?: boolean;
   disableCompletion?: boolean;
   disablePlay?: boolean;
   disablePause?: boolean;
+  showStop?: boolean;
+  disableStop?: boolean;
 }
 
 export function TaskRow({
@@ -39,12 +43,15 @@ export function TaskRow({
   onArchive,
   onPlay,
   onPause,
+  onStop,
   onComplete,
   onCompletionAnimationComplete,
   disableEditDelete = false,
   disableCompletion = false,
   disablePlay = false,
   disablePause = true,
+  showStop = false,
+  disableStop = true,
 }: TaskRowProps) {
   const [isCompleting, setIsCompleting] = useState(false);
   const [showCheck, setShowCheck] = useState(task.status === "Completed");
@@ -113,12 +120,16 @@ export function TaskRow({
           variant="ghost"
           size="icon"
           className="size-11 min-h-11 min-w-11"
-          onClick={onPause}
-          disabled={disablePause || isCompleting}
-          aria-label={`Pause focus timer for ${task.title}`}
-          title="Pause task timer (Space)"
+          onClick={showStop ? onStop : onPause}
+          disabled={(showStop ? disableStop : disablePause) || isCompleting}
+          aria-label={`${showStop ? "Stop" : "Pause"} focus timer for ${task.title}`}
+          title={showStop ? "Stop and reset task timer" : "Pause task timer (Space)"}
         >
-          <Pause className="size-4 fill-current" />
+          {showStop ? (
+            <Square className="size-4 fill-current" />
+          ) : (
+            <Pause className="size-4 fill-current" />
+          )}
         </Button>
         <Button
           type="button"
