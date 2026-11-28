@@ -252,8 +252,10 @@ export function DashboardPage() {
       return;
     }
 
-    const enteredCompletion = status === "awaiting-completion" &&
-      lastAlarmStatusRef.current !== "awaiting-completion";
+    const enteredCompletion =
+      (status === "awaiting-completion" &&
+        lastAlarmStatusRef.current !== "awaiting-completion") ||
+      (status === "overtime" && lastAlarmStatusRef.current === "running");
     const endedBreak =
       timer.lastSession?.id !== lastSessionIdRef.current &&
       timer.lastSession?.breakSession;
@@ -380,7 +382,8 @@ export function DashboardPage() {
   }
 
   const completionDialog =
-    status === "awaiting-completion" && !timer.completionConfirmed ? (
+    (status === "awaiting-completion" || status === "overtime") &&
+    !timer.completionConfirmed ? (
       <motion.div
         className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
         initial={{ opacity: 0 }}

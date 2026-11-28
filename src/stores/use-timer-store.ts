@@ -654,6 +654,13 @@ export const useTimerStore = create<TimerState>((set, get) => ({
     }
 
     const endedAt = nowIso(now);
+    const runningStartedAt = current.startedAt
+      ? Date.parse(current.startedAt)
+      : Number.NaN;
+    const overtimeStartedAt = Number.isFinite(runningStartedAt)
+      ? runningStartedAt +
+        Math.max(0, current.durationSeconds - current.accumulatedSeconds) * 1000
+      : now;
     const lastSession = current.lastSession;
     if (current.breakSession) {
       const session = createSessionRecord(
@@ -673,9 +680,9 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       return;
     }
     set({
-      status: "awaiting-completion",
+      status: "overtime",
       accumulatedSeconds: current.durationSeconds,
-      startedAt: null,
+      startedAt: nowIso(overtimeStartedAt),
       sessionId: current.sessionId,
       sessionStartedAt: current.sessionStartedAt,
       updatedAt: endedAt,
@@ -698,20 +705,27 @@ export const useTimerStore = create<TimerState>((set, get) => ({
       current.status !== "overtime"
     ) return;
 
-    if (!completed && current.status === "awaiting-completion") {
+    if (!completed) {
       const timestamp = nowIso(now);
+      if (current.status === "overtime") {
+        set({ completionConfirmed: true, updatedAt: timestamp });
+        return;
+      }
       set({
         status: "overtime",
         accumulatedSeconds: current.durationSeconds,
         startedAt: timestamp,
         updatedAt: timestamp,
-        completionConfirmed: false,
+        completionConfirmed: true,
       });
       return;
     }
 
     const endedAt = nowIso(now);
-    const actualSeconds = getElapsedSeconds(current, now);
+    const actualSeconds = Math.min(
+      current.durationSeconds,
+      getElapsedSeconds(current, now),
+    );
     const lastSession = createSessionRecord(
       current,
       actualSeconds,
